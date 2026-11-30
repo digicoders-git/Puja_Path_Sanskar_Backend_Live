@@ -4,17 +4,21 @@ const {
   getAllOffers,
   getAllOffersAdmin,
   getOffersByPuja,
+  applyOffer,
   updateOffer,
   toggleOffer,
   deleteOffer,
 } = require("../controllers/offerController");
-const { Auth, adminOnly } = require("../middleware/authMiddleware");
+const { Auth, adminOnly, userOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 // Public Routes
 router.get("/", getAllOffers);                          // Saare active offers
 router.get("/puja/:pujaId", getOffersByPuja);          // Kisi puja ke offers
+
+// User Route - Validate & Apply offer
+router.post("/apply", Auth, userOnly, applyOffer);
 
 // Admin Routes
 router.post("/", Auth, adminOnly, createOffer);                    // Offer banao

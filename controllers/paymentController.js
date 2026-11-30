@@ -32,15 +32,24 @@ const createBookingWithPayment = async (req, res) => {
       const offer = await Offer.findOne({ _id: offerId, isActive: true, startDate: { $lte: now }, endDate: { $gte: now } });
 
       if (offer) {
-        // Check applicable
-        const isApplicable = offer.applicableTo === "all" || offer.pujas.map((p) => p.toString()).includes(pujaId);
-        if (isApplicable && finalAmount >= offer.minAmount) {
-          discountAmount = offer.discountType === "percentage"
-            ? Math.round((finalAmount * offer.discountValue) / 100)
-            : offer.discountValue;
-          discountAmount = Math.min(discountAmount, finalAmount);
-          finalAmount = finalAmount - discountAmount;
-          appliedOffer = { _id: offer._id, title: offer.title, discountAmount };
+        // Enforce: Ek user ek baar hi offer apply kar sake (Puja aur Pandit ke liye, astrologer pe offer nahi)
+        const existingUsage = await Booking.findOne({
+          user: req.user.id || req.user._id,
+          offer: offer._id,
+          status: { $ne: "Cancelled" },
+        });
+
+        if (!existingUsage) {
+          // Check applicable
+          const isApplicable = offer.applicableTo === "all" || offer.pujas.map((p) => p.toString()).includes(pujaId);
+          if (isApplicable && finalAmount >= offer.minAmount) {
+            discountAmount = offer.discountType === "percentage"
+              ? Math.round((finalAmount * offer.discountValue) / 100)
+              : offer.discountValue;
+            discountAmount = Math.min(discountAmount, finalAmount);
+            finalAmount = finalAmount - discountAmount;
+            appliedOffer = { _id: offer._id, title: offer.title, discountAmount };
+          }
         }
       }
     }

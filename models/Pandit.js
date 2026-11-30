@@ -9,24 +9,24 @@ const reviewSchema = mongoose.Schema({
 
 const panditSchema = mongoose.Schema(
   {
-    // --- STEP 1: 14 IMPORTANT POINTS (MANDATORY EXCEPT UPI) ---
+    // --- STEP 1: IMPORTANT DETAILS ---
     fullName: { type: String, required: true },
     mobileNumber: { type: String, required: true },
     whatsappNumber: { type: String, default: "" },
-    state: { type: String, required: true },
-    city: { type: String, required: true },
-    district: { type: String, required: true },
-    experience: { type: String, required: true }, // 1–3 Years, 3–7 Years, 7+ Years
-    specializations: { type: [String], required: true },
-    languages: { type: [String], required: true },
-    idProof: { type: String, required: true }, // Aadhaar/PAN upload
-    profilePhoto: { type: String, required: true }, // Traditional dress photo
-    serviceArea: { type: String, required: true }, // Within 10 km, Entire City, Nearby Districts
-    samagriArrangement: { type: String, required: true }, // Yes, No
+    state: { type: String, default: "" },
+    city: { type: String, default: "" },
+    district: { type: String, default: "" },
+    experience: { type: String, default: "1–3 Years" }, // 1–3 Years, 3–7 Years, 7+ Years
+    specializations: { type: [String], default: [] },
+    languages: { type: [String], default: [] },
+    idProof: { type: String, default: "" }, // Aadhaar/PAN upload
+    profilePhoto: { type: String, default: "" }, // Traditional dress photo
+    serviceArea: { type: String, default: "Entire City" }, // Within 10 km, Entire City, Nearby Districts
+    samagriArrangement: { type: String, default: "Yes" }, // Yes, No
     bankUpiDetails: { type: String, default: "" }, // UPI ID (OPTIONAL)
-    samagriExperience: { type: String, required: true }, // Basic Setup, Full Setup, No
-    travelAvailability: { type: String, required: true }, // Only Local Area, Entire District, Other States Also
-    liveEventExperience: { type: [String], required: true }, // Jagran, Bhagwat Katha, etc.
+    samagriExperience: { type: String, default: "Basic Setup" }, // Basic Setup, Full Setup, No
+    travelAvailability: { type: String, default: "Only Local Area" }, // Only Local Area, Entire District, Other States Also
+    liveEventExperience: { type: [String], default: [] }, // Jagran, Bhagwat Katha, etc.
     selectedPujas: [
       {
         puja: { type: mongoose.Schema.Types.ObjectId, ref: "Puja" },

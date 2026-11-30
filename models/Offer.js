@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const offerSchema = new mongoose.Schema(
   {
     title: { type: String, required: true },
+    code: { type: String, trim: true, uppercase: true }, // Coupon/Offer code e.g. FESTIVAL20
     description: { type: String, default: "" },
     discountType: {
       type: String,

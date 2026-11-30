@@ -23,9 +23,11 @@ const allowedOrigins = [
   "http://localhost:3000",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
+  "http://127.0.0.1:5175",
   "http://127.0.0.1:3000",
   "http://192.168.29.234:5173",
   "http://192.168.29.234:5174",
+  "http://192.168.29.234:5175",
   "http://192.168.29.234:3000",
   "https://pujapathsanskar.com",
   "https://www.pujapathsanskar.com",
@@ -34,7 +36,15 @@ const allowedOrigins = [
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.some(o => origin.startsWith(o)) || origin.endsWith(".vercel.app")) {
+    // Allow all local network origins or matching origins
+    if (
+      !origin ||
+      origin.startsWith("http://localhost:") ||
+      origin.startsWith("http://127.0.0.1:") ||
+      origin.startsWith("http://192.168.") ||
+      allowedOrigins.some(o => origin.startsWith(o)) ||
+      origin.endsWith(".vercel.app")
+    ) {
       callback(null, true);
     } else {
       callback(new Error("Not allowed by CORS"));
@@ -77,5 +87,6 @@ require("./cron/horoscope.cron");
 require("./cron/rashiNotificationJob").startNotificationJob();
 
 const PORT = process.env.PORT || 5000;
+const HOST = "0.0.0.0";
 
-app.listen(PORT, () => console.log(`Server running on ${PORT}`));
+app.listen(PORT, HOST, () => console.log(`Server running on http://${HOST}:${PORT}`));

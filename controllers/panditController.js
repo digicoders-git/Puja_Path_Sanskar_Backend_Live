@@ -1,4 +1,5 @@
 const Pandit = require("../models/Pandit");
+const Puja = require("../models/Puja");
 const emailService = require("../services/emailService");
 
 // OTP Verification (Fixed to 1234)
@@ -21,29 +22,46 @@ const verifyOTP = async (req, res) => {
 // Create Pandit
 const createPandit = async (req, res) => {
   try {
+    if (!req.body.mobileNumber) {
+      return res.status(400).json({ message: "Mobile number is required" });
+    }
+
     const exists = await Pandit.findOne({ mobileNumber: req.body.mobileNumber });
     if (exists) return res.status(400).json({ message: "Pandit with this mobile number already exists" });
 
     const parseJson = (val) => {
       if (!val) return [];
-      try { return typeof val === 'string' ? JSON.parse(val) : val; }
-      catch (e) { return []; }
+      try {
+        if (typeof val === 'string') {
+          // If string is empty or "undefined" or "null"
+          if (val === "" || val === "undefined" || val === "null") return [];
+          const parsed = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed : [parsed];
+        }
+        return Array.isArray(val) ? val : [val];
+      } catch (e) {
+        // If comma separated string (e.g. "Hindi, English")
+        if (typeof val === 'string' && val.includes(',')) {
+          return val.split(',').map(s => s.trim()).filter(Boolean);
+        }
+        return val ? [val] : [];
+      }
     };
 
     const panditData = {
       // 1. Basic Details
-      fullName: req.body.fullName,
+      fullName: req.body.fullName || "",
       mobileNumber: req.body.mobileNumber,
       whatsappNumber: req.body.whatsappNumber || "",
       alternateNumber: req.body.alternateNumber || "",
-      emailId: (req.body.emailId && req.body.emailId !== "" && req.body.emailId !== "null") ? req.body.emailId.toLowerCase().trim() : undefined,
+      emailId: (req.body.emailId && req.body.emailId !== "" && req.body.emailId !== "null" && req.body.emailId !== "undefined") ? req.body.emailId.toLowerCase().trim() : undefined,
       dob: req.body.dob || "",
       gender: req.body.gender || "",
 
       // 2. Address Details
-      state: req.body.state,
-      city: req.body.city,
-      district: req.body.district,
+      state: req.body.state || "",
+      city: req.body.city || "",
+      district: req.body.district || "",
       currentAddress: req.body.currentAddress || "",
       permanentAddress: req.body.permanentAddress || "",
       pincode: req.body.pincode || "",
@@ -58,7 +76,7 @@ const createPandit = async (req, res) => {
       // 4. Files handled below
 
       // 5. Experience & Qualification
-      experience: req.body.experience,
+      experience: req.body.experience || "1–3 Years",
       totalExperience: req.body.totalExperience || "",
       trainingGurukul: req.body.trainingGurukul || "",
       primarySpecialization: req.body.primarySpecialization || req.body.specialization || "",
@@ -92,8 +110,8 @@ const createPandit = async (req, res) => {
       availableCities: parseJson(req.body.availableCities),
       travelWillingness: req.body.travelWillingness || "",
       maxDistance: req.body.maxDistance || "",
-      serviceArea: req.body.serviceArea || "",
-      travelAvailability: req.body.travelAvailability || "",
+      serviceArea: req.body.serviceArea || "Entire City",
+      travelAvailability: req.body.travelAvailability || "Only Local Area",
 
       // 10. Availability Schedule
       availabilityType: req.body.availabilityType || "",
@@ -103,19 +121,19 @@ const createPandit = async (req, res) => {
       // 11. Payment Details
       bankUpiDetails: req.body.bankUpiDetails || "",
       bankDetails: req.body.bankDetails || "",
-      samagriArrangement: req.body.samagriArrangement || "",
-      samagriExperience: req.body.samagriExperience || "",
+      samagriArrangement: req.body.samagriArrangement || "Yes",
+      samagriExperience: req.body.samagriExperience || "Basic Setup",
 
       // 12. Management
       mediaPermission: req.body.mediaPermission || "",
       declaration: req.body.declaration === "true" || req.body.declaration === true,
 
       // Files
-      idProof: req.files?.idProof ? `${getBaseUrl(req)}/uploads/${req.files.idProof[0].filename}` : "",
-      profilePhoto: req.files?.profilePhoto ? `${getBaseUrl(req)}/uploads/${req.files.profilePhoto[0].filename}` : "",
-      introVideo: req.files?.introVideo ? `${getBaseUrl(req)}/uploads/${req.files.introVideo[0].filename}` : "",
-      pujaPhotos: req.files?.pujaPhotos ? req.files.pujaPhotos.map(f => `${getBaseUrl(req)}/uploads/${f.filename}`) : [],
-      pujaVideoClips: req.files?.pujaVideoClips ? req.files.pujaVideoClips.map(f => `${getBaseUrl(req)}/uploads/${f.filename}`) : [],
+      idProof: req.files?.idProof ? `${getBaseUrl(req)}/uploads/${req.files.idProof[0].filename}` : (req.body.idProof || ""),
+      profilePhoto: req.files?.profilePhoto ? `${getBaseUrl(req)}/uploads/${req.files.profilePhoto[0].filename}` : (req.body.profilePhoto || ""),
+      introVideo: req.files?.introVideo ? `${getBaseUrl(req)}/uploads/${req.files.introVideo[0].filename}` : (req.body.introVideo || ""),
+      pujaPhotos: req.files?.pujaPhotos ? req.files.pujaPhotos.map(f => `${getBaseUrl(req)}/uploads/${f.filename}`) : (parseJson(req.body.pujaPhotos)),
+      pujaVideoClips: req.files?.pujaVideoClips ? req.files.pujaVideoClips.map(f => `${getBaseUrl(req)}/uploads/${f.filename}`) : (parseJson(req.body.pujaVideoClips)),
       selectedPujas: parseJson(req.body.selectedPujas),
     };
 
@@ -128,8 +146,10 @@ const createPandit = async (req, res) => {
   } catch (error) {
     if (error.name === "ValidationError") {
       const messages = Object.values(error.errors).map((err) => err.message);
-      return res.status(400).json({ message: "Validation Error", errors: messages });
+      console.error("Pandit Create Validation Error:", messages);
+      return res.status(400).json({ message: messages.join(", ") || "Validation Error", errors: messages });
     }
+    console.error("Pandit Create Error:", error.message);
     res.status(500).json({ message: error.message });
   }
 };
@@ -148,14 +168,48 @@ const formatPanditMedia = (pandit, req) => {
   };
 };
 
+// Helper to build robust filter for puja (matches selectedPujas.puja OR specializations)
+const buildPujaFilter = async (pujaIdOrName) => {
+  if (!pujaIdOrName) return null;
+  const mongoose = require('mongoose');
+  let pujaName = null;
+  let objectId = null;
+
+  if (mongoose.isValidObjectId(pujaIdOrName)) {
+    objectId = new mongoose.Types.ObjectId(pujaIdOrName);
+    try {
+      const found = await Puja.findById(objectId).select("pujaName");
+      if (found && found.pujaName) pujaName = found.pujaName.trim();
+    } catch (_) {}
+  } else {
+    pujaName = pujaIdOrName.trim();
+  }
+
+  const conditions = [];
+  if (objectId) {
+    conditions.push({ "selectedPujas.puja": objectId });
+  }
+  if (pujaName) {
+    // Match specialization array (e.g. "Satyanarayan Katha", "Grih Pravesh", etc.)
+    // Strip common suffixes for flexible regex matching
+    const cleanName = pujaName.replace(/(puja|katha|sanskar|yagya|havan)/gi, '').trim();
+    const searchRegex = new RegExp(cleanName.length > 2 ? cleanName : pujaName, 'i');
+    conditions.push({ specializations: { $in: [searchRegex] } });
+    conditions.push({ primarySpecialization: new RegExp(searchRegex, 'i') });
+  }
+
+  return conditions.length > 1 ? { $or: conditions } : (conditions[0] || null);
+};
+
 // Get All Pandits (Admin only)
 const getAllPandits = async (req, res) => {
   try {
     let query = {};
     if (req.query.pujaId) {
-      const mongoose = require('mongoose');
-      const pId = mongoose.isValidObjectId(req.query.pujaId) ? new mongoose.Types.ObjectId(req.query.pujaId) : req.query.pujaId;
-      query.selectedPujas = { $elemMatch: { puja: pId } };
+      const pujaCondition = await buildPujaFilter(req.query.pujaId);
+      if (pujaCondition) {
+        Object.assign(query, pujaCondition);
+      }
     }
 
     const pandits = await Pandit.find(query)
@@ -181,9 +235,15 @@ const getActivePandits = async (req, res) => {
       ];
     }
     if (req.query.pujaId) {
-      const mongoose = require('mongoose');
-      const pId = mongoose.isValidObjectId(req.query.pujaId) ? new mongoose.Types.ObjectId(req.query.pujaId) : req.query.pujaId;
-      query.selectedPujas = { $elemMatch: { puja: pId } };
+      const pujaCondition = await buildPujaFilter(req.query.pujaId);
+      if (pujaCondition) {
+        if (query.$or) {
+          query.$and = [{ $or: query.$or }, pujaCondition];
+          delete query.$or;
+        } else {
+          Object.assign(query, pujaCondition);
+        }
+      }
     }
 
     const pandits = await Pandit.find(query)
@@ -211,9 +271,15 @@ const searchPandits = async (req, res) => {
     }
     if (specialization && specialization.trim()) query.specializations = { $in: [new RegExp(specialization.trim(), "i")] };
     if (pujaId) {
-      const mongoose = require('mongoose');
-      const pId = mongoose.isValidObjectId(pujaId) ? new mongoose.Types.ObjectId(pujaId) : pujaId;
-      query.selectedPujas = { $elemMatch: { puja: pId } };
+      const pujaCondition = await buildPujaFilter(pujaId);
+      if (pujaCondition) {
+        if (query.$or) {
+          query.$and = [{ $or: query.$or }, pujaCondition];
+          delete query.$or;
+        } else {
+          Object.assign(query, pujaCondition);
+        }
+      }
     }
 
     const pandits = await Pandit.find(query)
@@ -290,13 +356,14 @@ const getNearbyPandits = async (req, res) => {
     const lat = req.query.lat ? parseFloat(req.query.lat) : null;
     const lng = req.query.lng ? parseFloat(req.query.lng) : null;
     const city = req.query.city ? req.query.city.trim() : null;
-    const maxRadius = req.query.radius ? parseFloat(req.query.radius) : 100; // default 100km
+    const maxRadius = req.query.radius ? parseFloat(req.query.radius) : null;
 
     let query = { isActive: true };
     if (req.query.pujaId) {
-      const mongoose = require('mongoose');
-      const pId = mongoose.isValidObjectId(req.query.pujaId) ? new mongoose.Types.ObjectId(req.query.pujaId) : req.query.pujaId;
-      query.selectedPujas = { $elemMatch: { puja: pId } };
+      const pujaCondition = await buildPujaFilter(req.query.pujaId);
+      if (pujaCondition) {
+        Object.assign(query, pujaCondition);
+      }
     }
 
     const pandits = await Pandit.find(query)
@@ -331,8 +398,9 @@ const getNearbyPandits = async (req, res) => {
       return data;
     });
 
-    // If city is specified, filter by city
     let result = formatted;
+
+    // If city is specified, prioritize matching city or filter
     if (city) {
       const cLower = city.toLowerCase().trim();
       const cityFiltered = formatted.filter(p => {
@@ -346,15 +414,25 @@ const getNearbyPandits = async (req, res) => {
       }
     }
 
-    // If coordinates were provided, sort by distance
+    // If coordinates were provided, sort by distance: nearest on top, then others
     if (lat !== null && lng !== null) {
-      result = result
-        .filter(p => p.distanceKm === null || p.distanceKm <= maxRadius)
-        .sort((a, b) => {
+      if (maxRadius) {
+        const withinRadius = result.filter(p => p.distanceKm !== null && p.distanceKm <= maxRadius);
+        const outsideRadius = result.filter(p => p.distanceKm === null || p.distanceKm > maxRadius);
+        withinRadius.sort((a, b) => a.distanceKm - b.distanceKm);
+        outsideRadius.sort((a, b) => {
           if (a.distanceKm === null) return 1;
           if (b.distanceKm === null) return -1;
           return a.distanceKm - b.distanceKm;
         });
+        result = [...withinRadius, ...outsideRadius];
+      } else {
+        result.sort((a, b) => {
+          if (a.distanceKm === null) return 1;
+          if (b.distanceKm === null) return -1;
+          return a.distanceKm - b.distanceKm;
+        });
+      }
     }
 
     res.json({ success: true, count: result.length, pandits: result });
