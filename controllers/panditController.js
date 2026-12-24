@@ -158,10 +158,14 @@ const createPandit = async (req, res) => {
 
 const { getBaseUrl, formatMediaUrl } = require("../utils/urlHelper");
 
-const formatPanditMedia = (pandit, req) => {
+const formatPanditMedia = (pandit, req, { onlyActivePujas = false } = {}) => {
   const p = pandit._doc ? pandit._doc : pandit;
+  const selectedPujas = onlyActivePujas && Array.isArray(p.selectedPujas)
+    ? p.selectedPujas.filter((item) => !item?.puja || item.puja.isActive !== false)
+    : p.selectedPujas;
   return {
     ...p,
+    selectedPujas,
     idProof: formatMediaUrl(p.idProof, req),
     profilePhoto: formatMediaUrl(p.profilePhoto, req),
     introVideo: formatMediaUrl(p.introVideo, req),
@@ -252,7 +256,7 @@ const getActivePandits = async (req, res) => {
       .populate("selectedPujas.puja")
       .populate("reviews.user", "name fullName phone profileImage")
       .sort({ createdAt: -1 });
-    res.json(pandits.map(p => formatPanditMedia(p, req)));
+    res.json(pandits.map(p => formatPanditMedia(p, req, { onlyActivePujas: true })));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -288,7 +292,7 @@ const searchPandits = async (req, res) => {
       .populate("selectedPujas.puja")
       .populate("reviews.user", "name fullName phone profileImage")
       .sort({ createdAt: -1 });
-    res.json(pandits.map(p => formatPanditMedia(p, req)));
+    res.json(pandits.map(p => formatPanditMedia(p, req, { onlyActivePujas: true })));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -373,7 +377,7 @@ const getNearbyPandits = async (req, res) => {
       .populate("reviews.user", "name fullName phone profileImage");
 
     const formatted = pandits.map(p => {
-      const data = formatPanditMedia(p, req);
+      const data = formatPanditMedia(p, req, { onlyActivePujas: true });
       let pLat = data.latitude;
       let pLng = data.longitude;
 
@@ -450,7 +454,7 @@ const getPanditById = async (req, res) => {
       .populate("selectedPujas.puja")
       .populate("reviews.user", "name fullName phone profileImage");
     if (!pandit) return res.status(404).json({ message: "Pandit not found" });
-    res.json(formatPanditMedia(pandit, req));
+    res.json(formatPanditMedia(pandit, req, { onlyActivePujas: true }));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
