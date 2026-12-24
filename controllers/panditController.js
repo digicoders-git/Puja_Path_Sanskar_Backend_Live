@@ -127,6 +127,8 @@ const createPandit = async (req, res) => {
       // 12. Management
       mediaPermission: req.body.mediaPermission || "",
       declaration: req.body.declaration === "true" || req.body.declaration === true,
+      averageRating: req.body.averageRating !== undefined && req.body.averageRating !== "" ? Number(req.body.averageRating) : 0,
+      totalReviews: req.body.totalReviews !== undefined && req.body.totalReviews !== "" ? Number(req.body.totalReviews) : 0,
 
       // Files
       idProof: req.files?.idProof ? `${getBaseUrl(req)}/uploads/${req.files.idProof[0].filename}` : (req.body.idProof || ""),
@@ -505,6 +507,15 @@ const updatePandit = async (req, res) => {
       }
     });
 
+    if (req.body.averageRating !== undefined && req.body.averageRating !== "") {
+      const r = Number(req.body.averageRating);
+      if (!Number.isNaN(r)) pandit.averageRating = Math.min(5, Math.max(0, parseFloat(r.toFixed(1))));
+    }
+    if (req.body.totalReviews !== undefined && req.body.totalReviews !== "") {
+      const c = Number(req.body.totalReviews);
+      if (!Number.isNaN(c)) pandit.totalReviews = Math.max(0, Math.floor(c));
+    }
+
     const baseUrl = getBaseUrl(req);
     if (req.files?.idProof) pandit.idProof = `${baseUrl}/uploads/${req.files.idProof[0].filename}`;
     if (req.files?.profilePhoto) pandit.profilePhoto = `${baseUrl}/uploads/${req.files.profilePhoto[0].filename}`;
@@ -563,12 +574,17 @@ const addPanditReview = async (req, res) => {
     };
 
     if (!pandit.reviews) pandit.reviews = [];
+    const prevCount = Math.max(pandit.reviews.length, Number(pandit.totalReviews || 0));
+    const prevAvg = Number(pandit.averageRating || 0);
+
     pandit.reviews.push(review);
 
-    const totalReviews = pandit.reviews.length;
-    const avg = pandit.reviews.reduce((acc, item) => item.rating + acc, 0) / totalReviews;
-    pandit.averageRating = parseFloat(avg.toFixed(1));
-    pandit.totalReviews = totalReviews;
+    const newCount = prevCount + 1;
+    const newAvg = prevCount > 0
+      ? ((prevAvg * prevCount) + Number(rating)) / newCount
+      : Number(rating);
+    pandit.averageRating = parseFloat(newAvg.toFixed(1));
+    pandit.totalReviews = newCount;
 
     const updatedPandit = await pandit.save();
 
