@@ -4,6 +4,7 @@ const Booking = require("../models/Booking");
 const Puja = require("../models/Puja");
 const Admin = require("../models/Admin");
 const Offer = require("../models/Offer");
+const User = require("../models/User");
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
@@ -13,10 +14,28 @@ const razorpay = new Razorpay({
 // Step 1: Sirf Razorpay order banao, booking DB mein SAVE NAHI hogi abhi
 const createBookingWithPayment = async (req, res) => {
   try {
-    const { pujaId, panditId, bookingDate, timeSlot, address, amount, specialInstructions, offerId, paymentType = "advance" } = req.body;
+    const { pujaId, panditId, bookingDate, timeSlot, address, amount, specialInstructions, offerId, paymentType = "advance", mobile, name } = req.body;
 
     if (!pujaId || !panditId || !bookingDate || !timeSlot || !address || !amount) {
       return res.status(400).json({ message: "pujaId, panditId, bookingDate, timeSlot, address, amount required hain", success: false });
+    }
+
+    let resolvedUserId = req.user ? (req.user.id || req.user._id) : null;
+    if (!resolvedUserId) {
+      const cleanMobile = String(mobile || "").replace(/\D/g, "");
+      if (!/^[0-9]{10}$/.test(cleanMobile)) {
+        return res.status(400).json({ message: "Valid 10-digit mobile number required", success: false });
+      }
+      let user = await User.findOne({ mobile: cleanMobile });
+      if (!user) {
+        user = await User.create({
+          name: (name && String(name).trim()) || "Website Guest",
+          mobile: cleanMobile,
+          role: "user",
+          isActive: true,
+        });
+      }
+      resolvedUserId = user._id;
     }
 
     const puja = await Puja.findById(pujaId);
@@ -31,10 +50,10 @@ const createBookingWithPayment = async (req, res) => {
       const now = new Date();
       const offer = await Offer.findOne({ _id: offerId, isActive: true, startDate: { $lte: now }, endDate: { $gte: now } });
 
-      if (offer) {
+      if (offer && offer.offerFor !== "astrologer") {
         // Enforce: Ek user ek baar hi offer apply kar sake (Puja aur Pandit ke liye, astrologer pe offer nahi)
         const existingUsage = await Booking.findOne({
-          user: req.user.id || req.user._id,
+          user: resolvedUserId,
           offer: offer._id,
           status: { $ne: "Cancelled" },
         });
@@ -79,7 +98,7 @@ const createBookingWithPayment = async (req, res) => {
         remainingAmount,
         paymentType: isFullPayment ? "full" : "advance",
         specialInstructions: specialInstructions || "",
-        userId: String(req.user.id || req.user._id),
+        userId: String(resolvedUserId),
       },
     });
 
@@ -256,25 +275,72 @@ const verifyRemainingPayment = async (req, res) => {
 // Step 5: Consultation Payment Order Create
 const createConsultationPayment = async (req, res) => {
   try {
-    const { astrologerId, problemDescription, amount, durationMinutes } = req.body;
+    const { astrologerId, problemDescription, amount, durationMinutes, offerId, offerCode } = req.body;
+    const userId = String(req.user.id || req.user._id);
 
     if (!astrologerId || !amount) {
       return res.status(400).json({ message: "astrologerId and amount required", success: false });
     }
 
-    const numAmount = Number(amount) || 151;
+    const originalAmount = Number(amount) || 151;
+    let finalAmount = originalAmount;
+    let discountAmount = 0;
+    let appliedOfferId = "";
+    let appliedOfferCode = "";
+
+    if (offerId || offerCode) {
+      const Offer = require("../models/Offer");
+      const ConsultationBooking = require("../models/ConsultationBooking");
+      const now = new Date();
+      const offerQuery = {
+        isActive: true,
+        offerFor: "astrologer",
+        startDate: { $lte: now },
+        endDate: { $gte: now },
+      };
+      if (offerId) offerQuery._id = offerId;
+      else offerQuery.code = String(offerCode).trim().toUpperCase();
+
+      const offer = await Offer.findOne(offerQuery);
+      if (!offer) {
+        return res.status(400).json({ success: false, message: "ऑफर अमान्य या समाप्त हो चुका है।" });
+      }
+      const alreadyUsed =
+        (Array.isArray(offer.usedBy) && offer.usedBy.some((u) => String(u) === userId)) ||
+        (await ConsultationBooking.findOne({ user: userId, offer: offer._id, status: { $ne: "Cancelled" } }));
+      if (alreadyUsed) {
+        return res.status(400).json({ success: false, message: "आप इस ऑफर का पहले ही उपयोग कर चुके हैं। यह ऑफर केवल एक बार मान्य है।" });
+      }
+      if (originalAmount < (offer.minAmount || 0)) {
+        return res.status(400).json({ success: false, message: `यह ऑफर न्यूनतम ₹${offer.minAmount} के परामर्श पर ही मान्य है।` });
+      }
+
+      if (offer.discountType === "percentage") {
+        discountAmount = Math.round((originalAmount * offer.discountValue) / 100);
+      } else {
+        discountAmount = Number(offer.discountValue);
+      }
+      discountAmount = Math.min(discountAmount, Math.max(0, originalAmount - 1));
+      finalAmount = Math.max(1, originalAmount - discountAmount);
+      appliedOfferId = String(offer._id);
+      appliedOfferCode = offer.code || offer.title || "";
+    }
 
     // Create Razorpay Order
     const razorpayOrder = await razorpay.orders.create({
-      amount: Math.round(numAmount * 100), // in paise
+      amount: Math.round(finalAmount * 100), // in paise
       currency: "INR",
       receipt: `consult_${Date.now()}`,
       notes: {
         astrologerId: String(astrologerId),
         problemDescription: problemDescription || "Astrology Consultation",
-        amount: numAmount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        offerId: appliedOfferId,
+        offerCode: appliedOfferCode,
         durationMinutes: durationMinutes ? String(durationMinutes) : "",
-        userId: String(req.user.id || req.user._id),
+        userId,
       },
     });
 
@@ -283,7 +349,10 @@ const createConsultationPayment = async (req, res) => {
       message: "Razorpay order created for consultation",
       payment: {
         razorpayOrderId: razorpayOrder.id,
-        amount: numAmount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        offerCode: appliedOfferCode,
         currency: "INR",
         key: process.env.RAZORPAY_KEY_ID,
       },
@@ -325,12 +394,23 @@ const verifyConsultationPayment = async (req, res) => {
       astrologer: notes.astrologerId,
       problemDescription: notes.problemDescription,
       amount: Number(notes.amount) || 0,
+      originalAmount: Number(notes.originalAmount) || Number(notes.amount) || 0,
+      discountAmount: Number(notes.discountAmount) || 0,
+      ...(notes.offerId ? { offer: notes.offerId } : {}),
+      offerCode: notes.offerCode || "",
       bookingDate: new Date(),
       status: "Confirmed",
       paymentStatus: "Paid",
     });
 
     await booking.save();
+
+    if (notes.offerId && notes.userId) {
+      const Offer = require("../models/Offer");
+      await Offer.findByIdAndUpdate(notes.offerId, {
+        $addToSet: { usedBy: notes.userId },
+      });
+    }
 
     // Add to Admin wallet
     const admin = await Admin.findOne();

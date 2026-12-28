@@ -8,8 +8,14 @@ const offerSchema = new mongoose.Schema(
     discountType: {
       type: String,
       required: true,
-      enum: ["percentage"],
+      enum: ["percentage", "amount"],
     },
+    offerFor: {
+      type: String,
+      enum: ["pandit", "astrologer"],
+      default: "pandit",
+    },
+    usedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     discountValue: { type: Number, required: true },
     applicableTo: {
       type: String,

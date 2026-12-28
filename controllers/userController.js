@@ -341,7 +341,14 @@ const updateMyProfile = async (req, res) => {
 const getAllUsers = async (req, res) => {
   try {
     const users = await User.find().sort({ createdAt: -1 });
-    res.status(200).json({ success: true, count: users.length, users });
+    const formatted = users.map((u) => {
+      const obj = u._doc ? { ...u._doc } : { ...u };
+      if (obj.profileImage) {
+        obj.profileImage = formatMediaUrl(obj.profileImage, req);
+      }
+      return obj;
+    });
+    res.status(200).json({ success: true, count: formatted.length, users: formatted });
   } catch (error) {
     res.status(500).json({ message: error.message, success: false });
   }

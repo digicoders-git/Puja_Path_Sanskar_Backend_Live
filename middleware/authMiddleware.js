@@ -41,4 +41,21 @@ const userOnly = (req, res, next) => {
   }
 };
 
-module.exports = { Auth, adminOnly, userOnly };
+const optionalUserAuth = (req, res, next) => {
+  const authHeader = req.headers.authorization || req.headers.Authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.split(" ")[1];
+    if (token && token !== "null" && token !== "undefined") {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        req.user = decoded;
+        req.admin = decoded;
+      } catch (_) {
+        // Ignore invalid/expired token for optional auth
+      }
+    }
+  }
+  return next();
+};
+
+module.exports = { Auth, adminOnly, userOnly, optionalUserAuth };

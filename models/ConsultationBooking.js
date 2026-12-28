@@ -33,6 +33,22 @@ const consultationBookingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    originalAmount: {
+      type: Number,
+      default: 0,
+    },
+    discountAmount: {
+      type: Number,
+      default: 0,
+    },
+    offer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Offer",
+    },
+    offerCode: {
+      type: String,
+      default: "",
+    },
   },
   {
     timestamps: true,
