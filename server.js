@@ -64,6 +64,18 @@ app.get("/", (req, res) => {
   res.send("API Running...");
 });
 
+app.get("/api/app-version", (req, res) => {
+  res.json({
+    success: true,
+    latestVersion: process.env.APP_LATEST_VERSION || "1.0.8",
+    minVersion: process.env.APP_MIN_VERSION || "1.0.0",
+    forceUpdate: process.env.APP_FORCE_UPDATE === "true",
+    playStoreUrl:
+      process.env.PLAY_STORE_URL ||
+      "https://play.google.com/store/apps/details?id=digi.coders.pujapathsanskar",
+  });
+});
+
 app.use("/api/admin", require("./routes/adminRoutes"));
 app.use("/api/pandits", require("./routes/panditRoutes"));
 app.use("/api/contacts", require("./routes/contactRoutes"));
